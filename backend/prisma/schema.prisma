@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+model User {
+  id            String       @id @default(uuid())
+  email         String       @unique
+  passwordHash  String?
+  fullName      String
+  googleId      String?      @unique
+  avatarUrl     String?
+  globalRating  Int          @default(0)
+  skillLevel    SkillLevel   @default(BEGINNER)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  profiles              PlatformProfile[]
+  submissions           Submission[]
+  ratingHistory         RatingHistory[]
+  contestParticipations ContestParticipation[]
+}
+
+model PlatformProfile {
+  id               String   @id @default(uuid())
+  userId           String
+  platform         String
+  platformUsername String
+  platformRating   Int      @default(0)
+  lastSyncedAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, platform])
+}
+
+model Submission {
+  id              String   @id @default(uuid())
+  userId          String
+  platform        String
+  problemId       String
+  problemName     String
+  difficulty      String
+  topics          String[]
+  status          String
+  language        String
+  executionTimeMs Int?
+  timeTakenMins   Int?
+  submittedAt     DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, platform])
+}
+
+model Contest {
+  id        String   @id @default(uuid())
+  platform  String
+  name      String
+  startTime DateTime
+  endTime   DateTime
+  url       String
+
+  participations ContestParticipation[]
+}
+
+model ContestParticipation {
+  id             String  @id @default(uuid())
+  userId         String
+  contestId      String
+  rank           Int?
+  ratingDelta    Int     @default(0)
+  problemsSolved Int     @default(0)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contestId])
+}
+
+model RatingHistory {
+  id       String   @id @default(uuid())
+  userId   String
+  rating   Int
+  snapshot DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
