@@ -13,23 +13,27 @@ export const syncPlatformData = async (userId: string) => {
     
     for (const profile of profiles) {
         try {
+            let result: { rating?: number } | void = undefined;
+            
             if (profile.platform === 'CODEFORCES') {
-                 await fetchCodeforcesSubmissions(userId, profile.platformUsername);
+                 result = await fetchCodeforcesSubmissions(userId, profile.platformUsername);
             } else if (profile.platform === 'LEETCODE') {
-                 await fetchLeetcodeSubmissions(userId, profile.platformUsername);
+                 result = await fetchLeetcodeSubmissions(userId, profile.platformUsername);
             } else if (profile.platform === 'CODECHEF') {
-                 await fetchCodeChefSubmissions(userId, profile.platformUsername);
+                 result = await fetchCodeChefSubmissions(userId, profile.platformUsername);
             } else if (profile.platform === 'ATCODER') {
-                 await fetchAtCoderSubmissions(userId, profile.platformUsername);
+                 result = await fetchAtCoderSubmissions(userId, profile.platformUsername);
             } else if (profile.platform === 'CSES') {
-                 await fetchCsesSubmissions(userId, profile.platformUsername);
+                 result = await fetchCsesSubmissions(userId, profile.platformUsername);
             } else if (profile.platform === 'GEEKSFORGEEKS') {
-                 await fetchGfgSubmissions(userId, profile.platformUsername);
+                 result = await fetchGfgSubmissions(userId, profile.platformUsername);
             }
             
+            const newRating = result && result.rating ? result.rating : profile.platformRating;
+
             await prisma.platformProfile.update({
                 where: { id: profile.id },
-                data: { lastSyncedAt: new Date(), platformRating: profile.platformRating + 5 } // Simulation bump
+                data: { lastSyncedAt: new Date(), platformRating: newRating }
             });
         } catch(e) {
             console.error(`[Worker] Failed to sync ${profile.platform} for ${userId}`, e);

@@ -1,33 +1,56 @@
+import axios from 'axios';
 import { prisma } from '../../config/prisma';
 
 export const fetchAtCoderSubmissions = async (userId: string, handle: string) => {
-    console.log(`Fetching AtCoder data for ${handle}...`);
-    // Atcoder problems generally sourced via Kenkoooo's AtCoder API wrapper
-    // API: https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${handle}&from_second=0
-    
-    const mockAtcoderSubs = [
-        { id: 'abc123_a', prob: 'A - Test', lang: 'C++', rating: 400 },
-        { id: 'abc123_b', prob: 'B - Build', lang: 'C++', rating: 800 }
-    ];
+    try {
+        console.log(`[AtCoder] Fetching submissions for ${handle}...`);
+        
+        // Atcoder problems generally sourced via Kenkoooo's AtCoder API wrapper
+        const res = await axios.get(`https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${handle}&from_second=0`);
+        const submissions = res.data;
 
-    for (const sub of mockAtcoderSubs) {
-        const existing = await prisma.submission.findFirst({
-            where: { userId, platform: 'ATCODER', problemId: sub.id }
+        console.log(`[AtCoder] Total submissions from API: ${submissions.length}`);
+
+        // Fetch existing
+        const existing = await prisma.submission.findMany({
+            where: { userId, platform: 'ATCODER' },
+            select: { problemId: true, submittedAt: true }
         });
-        if (existing) continue;
+        const existingKeys = new Set(
+            existing.map(e => `${e.problemId}_${e.submittedAt.getTime()}`)
+        );
 
-        await prisma.submission.create({
-            data: {
+        const toInsert = [];
+        for (const sub of submissions) {
+            const submittedAt = new Date(sub.epoch_second * 1000);
+            const key = `${sub.problem_id}_${submittedAt.getTime()}`;
+            
+            if (existingKeys.has(key)) continue;
+
+            toInsert.push({
                 userId,
                 platform: 'ATCODER',
-                problemId: sub.id,
-                problemName: sub.prob,
-                difficulty: sub.rating < 800 ? 'EASY' : 'MEDIUM',
-                topics: ['AtCoder Standard'],
-                status: 'ACCEPTED',
-                language: sub.lang,
-                submittedAt: new Date()
-            }
-        });
+                problemId: sub.problem_id,
+                problemName: sub.problem_id,
+                difficulty: sub.point ? sub.point.toString() : 'UNKNOWN',
+                topics: [],
+                status: sub.result === 'AC' ? 'ACCEPTED' : sub.result,
+                language: sub.language,
+                executionTimeMs: sub.execution_time,
+                submittedAt
+            });
+        }
+
+        if (toInsert.length > 0) {
+            await prisma.submission.createMany({
+                data: toInsert,
+                skipDuplicates: true
+            });
+            console.log(`[AtCoder] Inserted ${toInsert.length} new submissions for ${handle}`);
+        } else {
+            console.log(`[AtCoder] No new submissions to insert for ${handle}`);
+        }
+    } catch (e: any) {
+        console.error(`[AtCoder] Failed to fetch AtCoder data for ${handle}:`, e.message);
     }
 };

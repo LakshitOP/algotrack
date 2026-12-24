@@ -72,4 +72,16 @@ export const fetchCodeforcesSubmissions = async (userId: string, handle: string)
   } else {
     console.log(`[CF] No new submissions to insert for ${handle}`);
   }
+
+  // Fetch rating
+  try {
+    const infoRes = await axios.get(`https://codeforces.com/api/user.info?handles=${handle}`);
+    if (infoRes.data.status === 'OK' && infoRes.data.result.length > 0) {
+      return { rating: infoRes.data.result[0].rating };
+    }
+  } catch (error) {
+    console.log('[CF] Could not fetch user info for rating.');
+  }
+
+  return { rating: undefined };
 };

@@ -1,0 +1,10 @@
+{
+  "name": "antigravity",
+  "version": "1.0.0",
+  "description": "Competitive Programming Tracker Workspace",
+  "scripts": {
+    "start": "echo \"\\n🚀 Starting full application stack...\\n🌐 Frontend will be accessible at http://localhost:3000\\n\" && npx concurrently \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
+    "dev": "echo \"\\n🚀 Starting full application stack...\\n🌐 Frontend will be accessible at http://localhost:3000\\n\" && npx concurrently \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
+    "build": "npm run build --prefix backend && npm run build --prefix frontend"
+  }
+}

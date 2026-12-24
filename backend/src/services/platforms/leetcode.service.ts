@@ -2,46 +2,68 @@ import axios from 'axios';
 import { prisma } from '../../config/prisma';
 
 export const fetchLeetcodeSubmissions = async (userId: string, username: string) => {
-    const query = `
-      query getUserProfile($username: String!) {
-        matchedUser(username: $username) {
-          submitStats: submitStatsGlobal {
-            acSubmissionNum { difficulty count }
-          }
-        }
-      }
-    `;
-    
-    const res = await axios.post('https://leetcode.com/graphql', {
-        query,
-        variables: { username }
-    });
-    
-    const stats = res.data?.data?.matchedUser?.submitStats?.acSubmissionNum;
-    if(!stats) return;
-
-    // Simulate bulk submission logs based on total stats
-    const diffMap = { "All": 0, "Easy": 1, "Medium": 2, "Hard": 3 };
-    for (const stat of stats) {
-        if (stat.difficulty === "All" || stat.count === 0) continue;
+    try {
+        console.log(`[LC] Fetching LeetCode submissions for ${username}...`);
+        const res = await axios.get(`https://alfa-leetcode-api.onrender.com/${username}/acSubmission`);
         
-        const existing = await prisma.submission.findFirst({
-            where: { userId, platform: 'LEETCODE', problemId: `LC-AGG-${stat.difficulty}` }
-        });
-        if (existing) continue;
+        if (!res.data || !res.data.submission) {
+            console.log(`[LC] No submission data found for ${username}`);
+            return;
+        }
 
-        await prisma.submission.create({
-            data: {
+        const submissions = res.data.submission;
+        console.log(`[LC] Total submissions from API: ${submissions.length}`);
+
+        // Get existing to avoid duplicates easily
+        const existing = await prisma.submission.findMany({
+            where: { userId, platform: 'LEETCODE' },
+            select: { problemId: true, submittedAt: true }
+        });
+        const existingKeys = new Set(
+            existing.map((e) => `${e.problemId}_${e.submittedAt.getTime()}`)
+        );
+
+        const toInsert = [];
+        for (const sub of submissions) {
+            const timestampMs = parseInt(sub.timestamp) * 1000;
+            const key = `${sub.titleSlug}_${timestampMs}`;
+            
+            if (existingKeys.has(key)) continue;
+
+            toInsert.push({
                 userId,
                 platform: 'LEETCODE',
-                problemId: `LC-AGG-${stat.difficulty}`,
-                problemName: `${stat.difficulty} Problem Aggregation`,
-                difficulty: stat.difficulty.toUpperCase(),
-                topics: ['Algorithms'],
-                status: 'ACCEPTED',
-                language: 'CPP',
-                submittedAt: new Date()
+                problemId: sub.titleSlug,
+                problemName: sub.title,
+                difficulty: 'UNKNOWN', // Aggregated later or via separate API call
+                topics: [],
+                status: sub.statusDisplay === 'Accepted' ? 'ACCEPTED' : sub.statusDisplay.toUpperCase(),
+                language: sub.lang,
+                submittedAt: new Date(timestampMs)
+            });
+        }
+        
+        if (toInsert.length > 0) {
+            await prisma.submission.createMany({
+                data: toInsert,
+                skipDuplicates: true
+            });
+            console.log(`[LC] Inserted ${toInsert.length} new submissions for ${username}`);
+        } else {
+            console.log(`[LC] No new submissions to insert for ${username}`);
+        }
+
+        // Fetch rating
+        try {
+            const contestRes = await axios.get(`https://alfa-leetcode-api.onrender.com/${username}/contest`);
+            if (contestRes.data && contestRes.data.contestRating) {
+                return { rating: Math.round(contestRes.data.contestRating) };
             }
-        });
+        } catch (e) {
+            console.log(`[LC] Could not fetch contest info for rating.`);
+        }
+    } catch (e: any) {
+        console.error(`[LC] Failed to fetch LeetCode data for ${username}:`, e.message);
     }
+    return { rating: undefined };
 };
